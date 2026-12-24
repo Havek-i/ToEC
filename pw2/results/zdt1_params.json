@@ -1,0 +1,18 @@
+{
+  "task": "zdt1",
+  "N": 100,
+  "H": 99,
+  "T": 20,
+  "generations": 100,
+  "n_vars": 30,
+  "pc": 0.9,
+  "eta_c": 15,
+  "pm": 0.0333333333333333,
+  "eta_m": 20,
+  "seed": 42,
+  "archive_limit": 200,
+  "true_front_points": 500,
+  "reference_point": [1.1, 1.1],
+  "archive_size": 200,
+  "time_sec": 0.1130958
+}
