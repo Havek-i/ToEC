@@ -2,3 +2,6 @@
 *.ilk
 *.obj
 *.pdb
+build/
+__pycache__/
+.ipynb_checkpoints/
