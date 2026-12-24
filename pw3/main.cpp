@@ -1,8 +1,5 @@
 // ============================================================================
-// MOEA/D-DE для тестовых задач 1, 3 и 4
-// ----------------------------------------------------------------------------
-// Все настройки эксперимента собраны в одном месте — функции makeSettings()
-// ниже. Программа сама выполняет серию запусков и сохраняет результаты в CSV:
+// Программа сама выполняет серию запусков и сохраняет результаты в CSV:
 //   results/igd_runs.csv     — IGD каждого запуска;
 //   results/fronts.csv       — точки внешней популяции EP (недоминируемые
 //                              решения, найденные за весь поиск);
@@ -33,17 +30,10 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
 #include <windows.h>
-#endif
 
 using namespace std;
 
-// Число пи (в C++17 нет стандартной константы PI).
 const double PI = 3.141592653589793238462643383279502884;
 
 // ============================================================================
@@ -80,7 +70,7 @@ Settings makeSettings() {
 
     // Параметры дифференциальной эволюции (DE/rand/1/bin).
     s.scaleFactor = 0.5;
-    s.crossoverRate = 0.9;
+    s.crossoverRate = 0.5;
 
     // Параметр PBI: чем больше theta, тем сильнее штрафуется отклонение
     // решения от луча, заданного весовым вектором lambda.
@@ -134,17 +124,6 @@ struct Problem {
     vector<int> J2;            // индексы J2 в 0-базе C++
 
     Problem(int taskId, int dim) : id(taskId), dimension(dim) {
-        if (id != 1 && id != 3 && id != 4) {
-            throw invalid_argument("Поддерживаются только задачи 1, 3 и 4.");
-        }
-        if (dimension < 3) {
-            throw invalid_argument("Размерность должна быть не меньше 3.");
-        }
-
-        // В PDF индексы начинаются с 1:
-        // J1 = {j | j чётное, 2 <= j <= n},
-        // J2 = {j | j нечётное, 3 <= j <= n}.
-        // В C++ индекс на единицу меньше, поэтому храним j - 1.
         for (int j = 2; j <= dimension; ++j) {
             if (j % 2 == 0) {
                 J1.push_back(j - 1);
@@ -259,10 +238,6 @@ struct Problem {
 
     // Истинный фронт Парето из count точек (зависит только от f1 = t).
     vector<Objectives> trueFront(int count) const {
-        if (count < 2) {
-            throw invalid_argument("Для фронта нужно хотя бы две точки.");
-        }
-
         vector<Objectives> front;
         front.reserve(count);
 
@@ -315,10 +290,6 @@ int randomInt(mt19937_64& rng, int low, int high) {
 
 // N равномерных весов на отрезке w1 + w2 = 1 (крайние точки входят).
 vector<Weight> buildWeights(int populationSize) {
-    if (populationSize < 2) {
-        throw invalid_argument("Размер популяции должен быть не меньше 2.");
-    }
-
     vector<Weight> weights(populationSize);
     for (int i = 0; i < populationSize; ++i) {
         const double first =
@@ -361,7 +332,7 @@ vector<vector<int>> buildNeighborhoods(const vector<Weight>& weights,
     return neighborhoods;
 }
 
-// Скаляризация PBI (Penalty-based Boundary Intersection, формула 5.13 книги):
+// Скаляризация PBI (формула 5.13):
 //
 //   u  = f(x) - z*,
 //   d1 = |u . lambda| / ||lambda||,
@@ -629,67 +600,12 @@ RunResult runMOEAD(const Problem& problem, int neighbors, int seed) {
 // 5. ПРОВЕРКА НАСТРОЕК И ЗАПИСЬ РЕЗУЛЬТАТОВ
 // ============================================================================
 
-void validateSettings() {
-    if (SETTINGS.dimension < 3) {
-        throw invalid_argument("dimension должна быть не меньше 3.");
-    }
-    if (SETTINGS.populationSize < 4) {
-        throw invalid_argument("populationSize должен быть не меньше 4.");
-    }
-    if (SETTINGS.generations < 1) {
-        throw invalid_argument("generations должно быть положительным.");
-    }
-    if (SETTINGS.maxReplacements < 1 ||
-        SETTINGS.maxReplacements > SETTINGS.populationSize) {
-        throw invalid_argument("maxReplacements должен быть от 1 до populationSize.");
-    }
-    if (SETTINGS.scaleFactor < 0.0) {
-        throw invalid_argument("scaleFactor (F) не может быть отрицательным.");
-    }
-    if (SETTINGS.pbiTheta <= 0.0) {
-        throw invalid_argument("pbiTheta (theta) должен быть положительным.");
-    }
-    if (SETTINGS.crossoverRate < 0.0 || SETTINGS.crossoverRate > 1.0) {
-        throw invalid_argument("crossoverRate (Cr) должен быть в [0, 1].");
-    }
-    if (SETTINGS.neighborhoodProbability < 0.0 ||
-        SETTINGS.neighborhoodProbability > 1.0) {
-        throw invalid_argument("neighborhoodProbability (delta) должна быть в [0, 1].");
-    }
-    if (SETTINGS.tasks.empty()) {
-        throw invalid_argument("Список tasks пуст.");
-    }
-    if (SETTINGS.neighborsList.empty()) {
-        throw invalid_argument("Список neighborsList пуст.");
-    }
-    for (int neighbors : SETTINGS.neighborsList) {
-        if (neighbors < 4 || neighbors > SETTINGS.populationSize) {
-            throw invalid_argument("Число соседей T должно быть от 4 до populationSize.");
-        }
-    }
-    if (SETTINGS.runs < 1 || SETTINGS.seedStart < 0) {
-        throw invalid_argument("runs должно быть положительным, seedStart — неотрицательным.");
-    }
-    if (SETTINGS.trueFrontPoints < 2) {
-        throw invalid_argument("trueFrontPoints должно быть не меньше 2.");
-    }
-}
-
-void ensureFileOpen(const ofstream& file, const string& path) {
-    if (!file) {
-        throw runtime_error("Не удалось открыть файл для записи: " + path);
-    }
-}
-
 int main() {
 #ifdef _WIN32
-    // Чтобы русский текст в консоли Windows отображался корректно.
     SetConsoleOutputCP(CP_UTF8);
 #endif
 
     try {
-        validateSettings();
-
         namespace fs = std::filesystem;
         fs::create_directories(SETTINGS.resultsDir);
 
@@ -700,9 +616,6 @@ int main() {
         ofstream igdFile(igdPath);
         ofstream frontsFile(frontsPath);
         ofstream trueFrontsFile(trueFrontsPath);
-        ensureFileOpen(igdFile, igdPath);
-        ensureFileOpen(frontsFile, frontsPath);
-        ensureFileOpen(trueFrontsFile, trueFrontsPath);
 
         igdFile << "task,neighbors,seed,igd,nondominated_points\n";
         frontsFile << "task,neighbors,seed,f1,f2\n";
